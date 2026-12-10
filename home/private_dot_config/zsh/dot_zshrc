@@ -203,3 +203,18 @@ fi
 # --- 语法高亮（必须最后加载，官方建议）---
 zinit ice depth=1
 zinit light zsh-users/zsh-syntax-highlighting
+
+# >>> android autocomplete >>>
+#compdef android
+
+_android_complete() {
+    local -a completions
+    local output
+    output=$(android --complete "${words[@]:1:$CURRENT-1}" 2>/dev/null)
+    if [[ -n "$output" ]]; then
+        completions=(${(z)output})
+        compadd -a completions
+    fi
+}
+compdef _android_complete android
+# <<< android autocomplete <<<
