@@ -4,12 +4,13 @@
 for f in "$ZDOTDIR/functions"/*.zsh(N); do
   source "$f"
 done
+unset f
 
 # --- zsh 选项 ---
 setopt no_nomatch              # 通配符无匹配时按原样传参，不报错
 
 # 历史
-setopt appendhistory           # 退出时追加写入历史文件，不覆盖（多终端不互相冲掉）
+setopt inc_append_history      # 命令及时写入历史，各标签页保留独立的内存历史
 setopt hist_ignore_all_dups    # 新命令与历史中任意重复项冲突时，删除旧的只留最新
 setopt hist_save_no_dups       # 写入历史文件时丢弃重复项
 setopt hist_find_no_dups       # 翻/搜索历史时跳过重复项
@@ -26,8 +27,8 @@ select-word-style bash
 
 # --- 历史 ---
 HISTFILE="$HOME/.zsh_history"                           # 历史文件位置
-HISTSIZE=10000                                          # 内存中保留的历史条数
-SAVEHIST=10000                                          # 写入文件的历史条数
+HISTSIZE=50000                                          # 内存中保留的历史条数
+SAVEHIST=50000                                          # 写入文件的历史条数
 HISTORY_IGNORE='(clear|reset|c|r|q|ls|cd|bg|fg|exit)'   # 匹配整行则不写入历史
 
 # --- zinit（插件管理器）---
@@ -71,8 +72,8 @@ zstyle ':fzf-tab:complete:cd:*' fzf-preview 'ls --color $realpath'  # cd 补全�
 # 1. 开启 vi 模式
 bindkey -v
 
-# 2. 将 Esc 的响应延迟缩短到 0.1 秒（解决卡顿感）
-export KEYTIMEOUT=1
+# 2. 多键序列的等待时间为 10 ms
+KEYTIMEOUT=1
 
 # 3. 让光标在普通模式显示为「方块」，输入模式显示为「竖线」
 function zle-keymap-select {
@@ -142,9 +143,7 @@ fi
 # fzf 选进程后 kill
 alias rkill="pid=\$(adb shell ps -A | fzf | awk '{print \$2}'); [[ -n \$pid ]] && adb shell kill -9 \$pid"
 alias kcat='kitten icat' kdiff='kitten diff' ktheme='kitten themes'  # kitty 工具
-alias aremount='adb root; adb remount'                               # adb 以 root 重新挂载
 alias apush='adb push' apull='adb pull'
-alias gitroot='cd $(git root)'                                       # 跳到 git 仓库根
 
 # 后缀别名：直接输入文件名即用对应程序打开
 alias -s md=typora go='$EDITOR' rs='$EDITOR'
@@ -154,14 +153,19 @@ alias -s txt=subl log=subl kt=subl java=subl cpp=subl h=subl xml=subl
 if (( $+commands[fzf] )); then
   # 只加载 fzf 键位（Ctrl+T / Ctrl+R / Alt+C）；
   # 补全部分交给 fzf-tab，避免两者接管同一 widget 冲突
-  _fzf_share="${commands[fzf]:h}/../share/fzf"
-  [[ -f "$_fzf_share/key-bindings.zsh" ]] ||
-    _fzf_share="/usr/share/fzf/shell"
-  if [[ -f "$_fzf_share/key-bindings.zsh" ]]; then
-    source "$_fzf_share/key-bindings.zsh"
-  else
-    source <(fzf --zsh)
-  fi
+  () {
+    local file
+    for file in "${commands[fzf]:h}/../share/fzf/key-bindings.zsh" \
+                /usr/share/fzf/shell/key-bindings.zsh \
+                /usr/share/doc/fzf/examples/key-bindings.zsh; do
+      if [[ -r $file ]]; then
+        source "$file"
+        return
+      fi
+    done
+    # 新版 fzf --zsh 同时输出按键和补全，只加载按键部分。
+    source <(fzf --zsh | sed -n '/^### key-bindings.zsh ###$/,/^### end: key-bindings.zsh ###$/p')
+  }
   # Catppuccin Latte 配色
   export FZF_DEFAULT_OPTS=" \
 --color=bg+:#CCD0DA,bg:#EFF1F5,spinner:#DC8A78,hl:#D20F39 \
@@ -171,15 +175,20 @@ if (( $+commands[fzf] )); then
 --color=border:#9CA0B0,label:#4C4F69 \
 --bind='ctrl-o:execute(xdg-open {})+abort'"
   # 用 fd 作为 fzf 的默认查找命令（尊重 .gitignore）
-  _fzf_fd='fd --type f'
-  (( $+commands[fdfind] )) && _fzf_fd='fdfind --type f'
-  export FZF_DEFAULT_COMMAND="$_fzf_fd"
-  export FZF_CTRL_T_COMMAND="$FZF_DEFAULT_COMMAND"
+  if (( $+commands[fdfind] || $+commands[fd] )); then
+    export FZF_DEFAULT_COMMAND="${commands[fdfind]:-$commands[fd]} --type f"
+    export FZF_CTRL_T_COMMAND="$FZF_DEFAULT_COMMAND"
+  fi
 fi
 
 # --- fnm（Node 版本管理）---
-if (( $+commands[fnm] )); then
-  eval "$(fnm env --shell zsh)"
+if (( $+commands[fnm] && ! ${+_fnm_ready} )); then
+  if _fnm_env=$(fnm env --shell zsh); then
+    # 新 Shell 使用自己的 Node 版本，去掉从父进程继承的 fnm 临时路径。
+    path=("${(@)path:#*/fnm_multishells/*/bin}")
+    eval "$_fnm_env" && typeset -g _fnm_ready=1
+  fi
+  unset _fnm_env
 fi
 
 # --- 桌面代理（Cinnamon / GNOME）---
@@ -187,22 +196,10 @@ if [[ "$DESKTOP_SESSION" == "cinnamon" || "$DESKTOP_SESSION" == "gnome" ]]; then
   proxy_sync quiet
 fi
 
-# 默认提示符（gitstatus 未加载时使用）
-if [[ -z "$PROMPT" ]]; then
-  PROMPT='%F{green}[%T]%f %F{blue}%B%2~%b%f %F{green}❯%f '
-fi
+# 左提示符
+PROMPT='%F{green}[%T]%f %F{blue}%B%2~%b%f %F{green}❯%f '
 
-# gitstatus 右提示符（可选，需 ~/gitstatus/gitstatus.prompt.zsh）
-# https://github.com/romkatv/gitstatus
-if [[ -f "$HOME/gitstatus/gitstatus.prompt.zsh" ]]; then
-  source "$HOME/gitstatus/gitstatus.prompt.zsh"
-  RPROMPT='$GITSTATUS_PROMPT'
-  PROMPT='%F{green}[%T]%f %F{blue}%B%2~%b%f %F{green}❯%f '
-fi
-
-# --- 语法高亮（必须最后加载，官方建议）---
-zinit ice depth=1
-zinit light zsh-users/zsh-syntax-highlighting
+_git_prompt_init  # Git 右提示符，见 functions/git-prompt.zsh
 
 # >>> android autocomplete >>>
 #compdef android
@@ -218,3 +215,7 @@ _android_complete() {
 }
 compdef _android_complete android
 # <<< android autocomplete <<<
+
+# --- 语法高亮最后加载 ---
+zinit ice depth=1
+zinit light zsh-users/zsh-syntax-highlighting

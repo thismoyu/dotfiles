@@ -1,31 +1,33 @@
 # 与 shell 类型无关的环境变量（login / non-login / interactive / non-interactive）
 
-# PATH
+# PATH 和 path 共享内容，按首次出现的位置去重。
+typeset -U path PATH
 export PATH="$HOME/.local/bin:$PATH"
 
 # XDG Base Directory
-export XDG_CONFIG_HOME="$HOME/.config"
-export XDG_DATA_HOME="$HOME/.local/share"
-export XDG_CACHE_HOME="$HOME/.cache"
-export XDG_STATE_HOME="$HOME/.local/state"
+export XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
+export XDG_DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
+export XDG_CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}"
+export XDG_STATE_HOME="${XDG_STATE_HOME:-$HOME/.local/state}"
 
 # 开发工具
 export GOPATH="$HOME/go"
 export CARGO_HOME="$HOME/.cargo"
 export RUSTUP_HOME="$HOME/.rustup"
-export PNPM_HOME="$HOME/.local/share/pnpm"
+export PNPM_HOME="${PNPM_HOME:-$XDG_DATA_HOME/pnpm}"
 export RIPGREP_CONFIG_PATH=$HOME/.ripgreprc
 
 # Android
 export ANDROID_HOME="$HOME/Android/Sdk"
 export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
 # 自动寻找 build-tools 中版本号最高的一个目录（需先卸载掉 -rc 预览版）
-bt_dirs=($ANDROID_HOME/build-tools/*(N/On))
+bt_dirs=("$ANDROID_HOME"/build-tools/*(N/On))
 if (( ${#bt_dirs} > 0 )); then
   export PATH="${bt_dirs[1]}:$PATH"
 fi
+unset bt_dirs
 
-export PATH="$HOME/.cargo/bin:$PNPM_HOME:$PATH"
+path=("$CARGO_HOME/bin" "$PNPM_HOME/bin" "$PNPM_HOME" "${path[@]}")
 
 if [[ -d /usr/local/go/bin ]]; then
   export GOROOT="/usr/local/go"
@@ -36,12 +38,12 @@ if [[ -d /usr/local/dart-sass ]]; then
   export PATH="/usr/local/dart-sass:$PATH"
 fi
 
-if [[ -d "$HOME/.local/share/fnm" ]]; then
-  export PATH="$HOME/.local/share/fnm:$PATH"
+if [[ -d "$XDG_DATA_HOME/fnm" ]]; then
+  export PATH="$XDG_DATA_HOME/fnm:$PATH"
 fi
 
-if [[ -d "$HOME/.local/share/android-platform-tools" ]]; then
-    export PATH="$HOME/.local/share/android-platform-tools:$PATH"
+if [[ -d "$XDG_DATA_HOME/android-platform-tools" ]]; then
+  export PATH="$XDG_DATA_HOME/android-platform-tools:$PATH"
 fi
 
 # EDITOR（PATH 构建完成后检测，确保能找到自定义目录下的编辑器）
