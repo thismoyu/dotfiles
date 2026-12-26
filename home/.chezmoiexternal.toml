@@ -2,8 +2,3 @@
     type = "git-repo"
     url = "https://github.com/thismoyu/nvim-config.git"
     refreshPeriod = "168h"
-
-[".local/share/fcitx5/rime"]
-    type = "git-repo"
-    url = "https://github.com/thismoyu/oh-my-rime.git"
-    refreshPeriod = "168h"

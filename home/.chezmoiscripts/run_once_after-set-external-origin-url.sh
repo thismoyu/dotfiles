@@ -20,4 +20,3 @@ set_ssh_origin() {
 }
 
 set_ssh_origin "${HOME}/.config/nvim" git@github.com:thismoyu/nvim-config.git
-set_ssh_origin "${HOME}/.local/share/fcitx5/rime" git@github.com:thismoyu/oh-my-rime.git
